@@ -40,6 +40,20 @@ for line in (here / "demo-entries.txt").read_text().splitlines():
         input=(content.replace("\\n", "\n") + "\n").encode())
 
 posix = lambda p: str(p).replace("\\", "/")
+
+def geometry(x, y, w, h):
+    """QWidget::saveGeometry() for a window whose client area is at x, y with
+    size w by h, as QSettings writes it. QtPass 2.0 restores its main window
+    from this; 1.8 read pos and size. The screen width is left 0, so Qt does
+    not compare it with the screen it finds."""
+    import struct
+    rect = struct.pack(">iiii", x, y, x + w - 1, y + h - 1)
+    blob = (struct.pack(">IHH", 0x1D9D0CB, 3, 0) + rect + rect
+            + struct.pack(">iBBi", 0, 0, 0, 0) + rect)
+    return "@ByteArray(" + "".join("\\x%x" % b for b in blob) + ")"
+
+pos = [int(n) for n in os.environ.get("QTPASS_POS", "24 16").split()]
+size = [int(n) for n in os.environ.get("QTPASS_SIZE", "880 620").split()]
 ini.write_text(f"""[General]
 usePass=false
 passStore={posix(store)}/
@@ -58,7 +72,8 @@ useTemplate=true
 version=1.8.3
 
 [mainwindow]
-pos=@Point({os.environ.get("QTPASS_POS", "24 16")})
-size=@Size({os.environ.get("QTPASS_SIZE", "880 620")})
+geometry={geometry(*pos, *size)}
+pos=@Point({pos[0]} {pos[1]})
+size=@Size({size[0]} {size[1]})
 """)
 print("store", store, "key", fpr, "ini", ini)

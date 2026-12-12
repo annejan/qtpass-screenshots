@@ -2,22 +2,37 @@
 # SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 # SPDX-License-Identifier: CC0-1.0
 
-# Windows and macOS screenshots of a QtPass release for qtpass.org's
+# Windows, macOS, GNOME and FreeBSD screenshots of QtPass for qtpass.org's
 # "Looks at home on your desktop" tiles, light and dark, with the demo
-# store of tools/demo-store.py. The second QtPass instance's search
-# argument makes the running window search, expand and open the first
-# match, so no input automation is needed.
+# store of tools/demo-store.py. A second QtPass instance hands the name of
+# an entry to the running window, which opens it, so no input automation
+# is needed.
+#
+# This is QtPass 2.0 from main. GNOME and FreeBSD build QTPASS_REF from
+# source. Windows and macOS install what a "Release installers" run of
+# IJHack/QtPass built: QTPASS_RUN is the number of that run, for the same
+# commit.
 name: Platform screenshots
 
 on:
   push:
     branches: ["platform-shots"]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or tag of IJHack/QtPass that GNOME and FreeBSD build
+        default: main
+      run:
+        description: Release installers run of IJHack/QtPass for Windows and macOS
+        default: "48978133443"
 
 permissions: {}
 
 env:
-  QTPASS_REF: v1.8.3
+  QTPASS_REF: ${{ inputs.ref || 'main' }}
+  QTPASS_RUN: ${{ inputs.run || '48978133443' }}
+  # The entry the pictures show, by its exact name in the demo store.
+  QTPASS_ENTRY: Personal/Email/mail.example.com
 
 jobs:
   windows:
@@ -28,14 +43,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The released installer, installed silently into a fixed folder.
-      - name: Install the release
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          repository: IJHack/QtPass
+          run-id: ${{ env.QTPASS_RUN }}
+          github-token: ${{ github.token }}
+          pattern: qtpass-windows-installer-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/installer
+      # The installer of that run, installed silently into a fixed folder.
+      - name: Install QtPass
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $v = $env:QTPASS_REF.TrimStart("v")
-          Invoke-WebRequest "https://github.com/IJHack/QtPass/releases/download/$env:QTPASS_REF/qtpass-$v.exe" -OutFile "$env:RUNNER_TEMP\setup.exe"
-          Start-Process "$env:RUNNER_TEMP\setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=C:\qtpass" -Wait
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\installer\qtpass-*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "no installer in the artifact" }
+          Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=C:\qtpass" -Wait
           Get-ChildItem C:\qtpass\qtpass.exe
       # Git for Windows' gpg (MSYS) wants GNUPGHOME as an MSYS path; a Windows
       # path it reads as relative to the working directory.
@@ -49,9 +72,9 @@ jobs:
           $env:GNUPGHOME = "/" + $win.Substring(0, 1).ToLower() + $win.Substring(2).Replace("\", "/")
           "GNUPGHOME=$env:GNUPGHOME" >> $env:GITHUB_ENV
           # Room around the window for its shadow, clear of the desktop
-          # icons (left) and the taskbar (bottom) on the 1024x768 screen.
-          # QtPass 1.8 centres its window, so only the size counts: small
-          # enough that window plus margin stay above the build watermark.
+          # icons (left) and the taskbar (bottom) on the 1024x768 screen:
+          # small enough that window plus margin stay above the build
+          # watermark.
           $env:QTPASS_POS = "100 30"
           $env:QTPASS_SIZE = "780 460"
           python -u tools\demo-store.py "C:/Program Files/Git/usr/bin/gpg.exe" "$env:RUNNER_TEMP\store" C:\qtpass\qtpass.ini
@@ -74,15 +97,10 @@ jobs:
             Start-Sleep -Seconds 2
             $qp = Start-Process C:\qtpass\qtpass.exe -PassThru
             Start-Sleep -Seconds 8
-            # "." matches everything, so every folder is expanded and loaded;
-            # the filter hides folders it has not loaded yet. The second
-            # search then selects and opens the first match.
-            Start-Process C:\qtpass\qtpass.exe -ArgumentList "." -Wait
-            Start-Sleep -Seconds 5
-            Start-Process C:\qtpass\qtpass.exe -ArgumentList "example.com" -Wait
-            Start-Sleep -Seconds 4
-            Start-Process C:\qtpass\qtpass.exe -ArgumentList "example.com" -Wait
-            Start-Sleep -Seconds 8
+            # The exact name of an entry: the running window opens it, and
+            # waits a few seconds for its folder when that is not loaded yet.
+            Start-Process C:\qtpass\qtpass.exe -ArgumentList $env:QTPASS_ENTRY -Wait
+            Start-Sleep -Seconds 10
             $name = if ($scheme -eq "dark") { "windows-app-dark" } else { "windows-app" }
             & tools\capture-window.ps1 -ProcessId $qp.Id -Out "shots\$name"
             Stop-Process -Id $qp.Id -Force
@@ -130,13 +148,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The released dmg; the app is copied out and un-quarantined, as the
-      # macOS page tells users to.
-      - name: Install the release
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          repository: IJHack/QtPass
+          run-id: ${{ env.QTPASS_RUN }}
+          github-token: ${{ github.token }}
+          pattern: qtpass-macos-dmg-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/installer
+      # The dmg of that run; the app is copied out and un-quarantined, as
+      # the macOS page tells users to.
+      - name: Install QtPass
         run: |
-          v="${QTPASS_REF#v}"
-          curl -fsSL -o "$RUNNER_TEMP/qtpass.dmg" "https://github.com/IJHack/QtPass/releases/download/$QTPASS_REF/QtPass-$v.dmg"
-          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/qtpass.dmg"
+          dmg=$(ls "$RUNNER_TEMP"/installer/QtPass-*.dmg | head -1)
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" "$dmg"
           mkdir -p qtpass/main
           cp -R "$RUNNER_TEMP/dmg/QtPass.app" qtpass/main/
           hdiutil detach "$RUNNER_TEMP/dmg"
@@ -164,15 +189,10 @@ jobs:
             "$exe" > "shots/qtpass-$scheme.log" 2>&1 &
             qp=$!
             sleep 10
-            # "." matches everything, so every folder is expanded and loaded;
-            # the filter hides folders it has not loaded yet. The second
-            # search then selects and opens the first match.
-            "$exe" '.' >> "shots/qtpass-$scheme.log" 2>&1 || true
-            sleep 5
-            "$exe" 'example.com' >> "shots/qtpass-$scheme.log" 2>&1 || true
-            sleep 4
-            "$exe" 'example.com' >> "shots/qtpass-$scheme.log" 2>&1 || true
-            sleep 8
+            # The exact name of an entry: the running window opens it, and
+            # waits a few seconds for its folder when that is not loaded yet.
+            "$exe" "$QTPASS_ENTRY" >> "shots/qtpass-$scheme.log" 2>&1 || true
+            sleep 10
             ps -p "$qp" -o pid,stat,command || echo "QtPass ($qp) is not running"
             id=$(swift tools/window-id.swift "$qp" --list) || {
               cat "shots/qtpass-$scheme.log"
@@ -199,8 +219,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # FreeBSD's qtpass package lags (1.8.2), so the release is built from
-      # source, as QtPass's own FreeBSD CI does; Xfce's window manager with
+      # FreeBSD's qtpass package is 1.8, so QtPass is built from source,
+      # as QtPass's own FreeBSD CI does; Xfce's window manager with
       # the Greybird theme on Xvfb gives the desktop.
       - name: Build and capture in a FreeBSD VM
         uses: vmactions/freebsd-vm@c46abacb49f09938ca4e1702d15d836285d694cc # v1.5.9
@@ -211,7 +231,7 @@ jobs:
           cpu: 3
           sync: rsync
           copyback: true
-          envs: "QTPASS_REF"
+          envs: "QTPASS_REF QTPASS_ENTRY"
           prepare: |
             pkg install -y qt6-base qt6-tools qt6-svg gnupg git python3 \
               xorg-vfbserver xkbcomp xauth xdotool xprop xwininfo ImageMagick7 \
@@ -220,7 +240,7 @@ jobs:
           run: |
             set -e
             git clone -q --depth 1 -b "$QTPASS_REF" https://github.com/IJHack/QtPass.git qtpass
-            cd qtpass && qmake6 qtpass.pro CONFIG+=release >/dev/null && make -j3 >/dev/null && cd ..
+            cd qtpass && qmake6 qtpass.pro CONFIG+=release >/dev/null && make -j3 sub-main >/dev/null && cd ..
             ls -l qtpass/main/qtpass
             sh tools/freebsd-shots.sh qtpass/main/qtpass
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -256,7 +276,7 @@ jobs:
       - name: Build QtPass
         run: |
           git clone -q --depth 1 -b "$QTPASS_REF" https://github.com/IJHack/QtPass.git qtpass
-          cd qtpass && qmake qtpass.pro CONFIG+=release >/dev/null && make -j"$(nproc)" >/dev/null
+          cd qtpass && qmake qtpass.pro CONFIG+=release >/dev/null && make -j"$(nproc)" sub-main >/dev/null
           ls -l main/qtpass "$QT_ROOT_DIR/plugins/platformthemes/"
       - name: Capture
         timeout-minutes: 8

@@ -56,14 +56,10 @@ capture() { # $1 theme, $2 output name
 	"$QTPASS" >"$OUT/qtpass-$1.log" 2>&1 &
 	local qp=$!
 	sleep 6
-	# "." loads every folder (the filter hides folders not loaded yet), then
-	# the real search selects and opens the first match, twice to be sure.
-	"$QTPASS" . >>"$OUT/qtpass-$1.log" 2>&1 || true
-	sleep 4
-	"$QTPASS" example.com >>"$OUT/qtpass-$1.log" 2>&1 || true
-	sleep 3
-	"$QTPASS" example.com >>"$OUT/qtpass-$1.log" 2>&1 || true
-	sleep 5
+	# The exact name of an entry: the running window opens it, and waits a
+	# few seconds for its folder when that is not loaded yet.
+	"$QTPASS" "${QTPASS_ENTRY:-Personal/Email/mail.example.com}" >>"$OUT/qtpass-$1.log" 2>&1 || true
+	sleep 8
 	local w
 	# The window Mutter manages (wmctrl lists only those); xdotool also
 	# finds Qt's unmanaged helper windows of the same name.
