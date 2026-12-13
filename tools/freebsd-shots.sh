@@ -21,8 +21,8 @@ python3 tools/demo-store.py "$(command -v gpg)" "$WORK/store" "$(dirname "$QTPAS
 
 session() { # $1: Greybird or Greybird-dark
 	rm -rf "$HOME/.cache" "$HOME/.config/gtk-3.0" "$HOME/.config/xfce4"
-	icons=elementary-Xfce dark=0
-	if [ "$1" = Greybird-dark ]; then icons=elementary-Xfce-dark dark=1; fi
+	icons=elementary-xfce dark=0
+	if [ "$1" = Greybird-dark ]; then icons=elementary-xfce-dark dark=1; fi
 	mkdir -p "$HOME/.config/gtk-3.0" "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
 	cat >"$HOME/.config/gtk-3.0/settings.ini" <<GTK
 [Settings]
