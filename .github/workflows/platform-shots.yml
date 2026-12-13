@@ -200,6 +200,17 @@ jobs:
               exit 1
             }
             screencapture -x -l "$id" "shots/$name"
+            # The File menu, where the runner lets a script open it: macOS 26
+            # shows icons in menus. The click runs in the background, as it
+            # may not return while the menu is open; Escape closes the menu.
+            sw_vers -productVersion
+            (osascript -e "tell application \"System Events\" to tell (first process whose unix id is $qp)" \
+              -e "set frontmost to true" -e "click menu bar item \"File\" of menu bar 1" -e "end tell" \
+              || echo "could not open the File menu") &
+            sleep 4
+            screencapture -x "shots/macos-menu-$scheme.png" || true
+            osascript -e 'tell application "System Events" to key code 53' || true
+            sleep 1
             kill "$qp"; wait "$qp" 2>/dev/null || true
             sleep 2
           done
